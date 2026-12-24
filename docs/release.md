@@ -6,11 +6,11 @@ UniCopy uses Sparkle 2.10 (SwiftPM) for in-app updates. The feed is `appcast.xml
 
 To release:
 
-1. Bump `CFBundleShortVersionString` and `CFBundleVersion` in `Resources/Info.plist` and commit.
-2. Run `./scripts/release.sh "What changed in this version."`
+1. Bump `CFBundleShortVersionString` and `CFBundleVersion` in `Resources/Info.plist`, write what changed in `ReleaseNotes/VERSION.md` as one plain paragraph, and commit.
+2. Run `./scripts/release.sh "$(cat ReleaseNotes/VERSION.md)"` with that version.
 
 The script builds and zips the universal app, signs the zip, creates the GitHub release and publishes `appcast.xml`.
 
-## Verification (0.3.0)
+## Verification (0.4.0)
 
-`swift test` (18 tests) and the packaged helper check (`--test-worker`) passed on the universal build signed by Musa Apps Signing, with a macOS 14 minimum. Real screen capture still needs a hands-on check after granting Screen Recording to this build.
+`swift test` (23 tests), the universal build and the packaged helper check (`--test-worker`) passed in GitHub Actions, without the Musa Apps Signing certificate. Real screen capture, opening a scanned link and an update from 0.3.0 still need a hands-on check on the signed build.
