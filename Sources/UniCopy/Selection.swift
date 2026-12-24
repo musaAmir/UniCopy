@@ -12,8 +12,6 @@ struct CaptureSelection {
 final class SelectionPanel: NSPanel {
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
-    // Without this the overlay covers the screen but ignores the mouse and Esc behind an open alert.
-    override var worksWhenModal: Bool { true }
 }
 
 final class SelectionController {
@@ -32,6 +30,8 @@ final class SelectionController {
             panel.level = .screenSaver
             panel.collectionBehavior = [.canJoinAllSpaces,.fullScreenAuxiliary,.stationary,.ignoresCycle]
             panel.hidesOnDeactivate = false
+            // Otherwise the overlay covers the screen but ignores the mouse and Esc while an alert is open.
+            panel.worksWhenModal = true
             let view = SelectionView(frame: CGRect(origin: .zero, size: screen.frame.size))
             view.hint = hint
             view.onSelection = { [weak self] rect, flipJoin in
