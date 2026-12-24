@@ -20,6 +20,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     private var captureItem: NSMenuItem!
     private var cancelItem: NSMenuItem!
     private var resultItem: NSMenuItem!
+    private var linkItem: NSMenuItem!
+    private var link: CaptureLink?
     private var recentItem: NSMenuItem!
     private var recentMenu: NSMenu!
     private var history = CaptureHistory()
@@ -51,6 +53,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         captureItem = menuItem("Copy Text from Screen",#selector(capture)); menu.addItem(captureItem)
         cancelItem = menuItem("Cancel Current Capture",#selector(cancel)); cancelItem.isHidden = true; menu.addItem(cancelItem)
         resultItem = menuItem("Show Last Result…",#selector(showLastResult)); resultItem.isEnabled = false; menu.addItem(resultItem)
+        linkItem = menuItem("Open Link",#selector(openLink)); linkItem.isHidden = true; menu.addItem(linkItem)
         recentItem = NSMenuItem(title: "Recent Captures", action: nil, keyEquivalent: "")
         recentMenu = NSMenu(); recentMenu.autoenablesItems = false
         recentItem.submenu = recentMenu; menu.addItem(recentItem)
@@ -152,6 +155,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             captureItem?.keyEquivalentModifierMask = mask
         } else { captureItem?.keyEquivalent = "" }
         rebuildRecentMenu()
+        linkItem?.isHidden = link == nil; linkItem?.title = link?.menuTitle ?? "Open Link"; linkItem?.toolTip = link?.url.absoluteString
         settingsWindow?.updateState(screenAccess: CGPreflightScreenCaptureAccess(), busy: session != nil, shortcutWarning: shortcutWarning)
     }
     private func rebuildRecentMenu() {
@@ -209,9 +213,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             self.worker = nil; self.task = nil; self.session = nil; self.setBusy(false)
             if let error = result.error { self.finish(error:error); return }
             let codes = result.codes ?? []
-            guard !result.text.isEmpty || !codes.isEmpty else { self.setStatus("No text found. Your clipboard is unchanged."); self.showMessage("No text found",detail:"Try a smaller area with larger or clearer text."); return }
+            guard !result.text.isEmpty || !codes.isEmpty else { self.setStatus("No text found. Your clipboard is unchanged."); self.showToast("No text found. Try a smaller area."); return }
+            self.link = CaptureLink(codes:codes)
             self.lastText = self.settings.output(result.text,codes:codes,flipJoin:flipJoin)
-            self.history.add(self.lastText)
+            self.history.add(self.lastText); self.syncControls()
             self.resultItem.isEnabled = true
             if copy && NSPasteboard.general.changeCount == self.pasteboardCount {
                 self.writeClipboard(self.lastText); self.setStatus("Copied \(self.lastText.count) characters")
@@ -245,14 +250,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         recognize(cgImage,token:token,copy:false)
     }
     private func closeToast() { toastTimer?.invalidate(); toastTimer = nil; toast?.close(); toast = nil }
-    private func showCopiedToast() {
+    private func showCopiedToast() { showToast("✓  Copied \(lastText.count) characters",spoken:"Copied \(lastText.count) characters") }
+    private func showToast(_ message: String,spoken: String? = nil) {
         closeToast()
         let panel = NSPanel(contentRect:CGRect(x:0,y:0,width:280,height:64),styleMask:[.borderless,.nonactivatingPanel],backing:.buffered,defer:false)
         panel.isReleasedWhenClosed = false; panel.isOpaque = false; panel.backgroundColor = .clear
         panel.level = .floating; panel.ignoresMouseEvents = true
         let background = NSVisualEffectView(frame:panel.contentView!.bounds); background.material = .hudWindow; background.blendingMode = .behindWindow; background.state = .active
         background.wantsLayer = true; background.layer?.cornerRadius = 14; background.layer?.masksToBounds = true
-        let label = NSTextField(labelWithString:"✓  Copied \(lastText.count) characters")
+        let label = NSTextField(labelWithString:message)
         label.font = .systemFont(ofSize:14,weight:.medium); label.alignment = .center; label.frame = CGRect(x:10,y:23,width:260,height:20)
         background.addSubview(label); panel.contentView = background
         let screens = NSScreen.screens
@@ -261,7 +267,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         } else { panel.center() }
         toast = panel; panel.orderFrontRegardless()
         // The toast never takes focus, so VoiceOver has to be told about it.
-        NSAccessibility.post(element:panel,notification:.announcementRequested,userInfo:[.announcement:"Copied \(lastText.count) characters",.priority:NSAccessibilityPriorityLevel.high.rawValue])
+        NSAccessibility.post(element:panel,notification:.announcementRequested,userInfo:[.announcement:spoken ?? message,.priority:NSAccessibilityPriorityLevel.high.rawValue])
         toastTimer = Timer.scheduledTimer(withTimeInterval:2,repeats:false) { [weak self] _ in self?.closeToast() }
     }
     @objc private func showLastResult() { showResult(title:"Last Result") }
@@ -271,8 +277,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         if let resultText, resultWindow?.isVisible == true { resultText.string = text }
         writeClipboard(text); setStatus("Copied \(text.count) characters"); showCopiedToast(); syncControls()
     }
+    @objc private func openLink() { if let link { NSWorkspace.shared.open(link.url) } }
     @objc private func clearRecent() {
-        history.clear(); syncControls(); setStatus("Recent captures cleared. Your clipboard is unchanged.")
+        history.clear(); link = nil; syncControls(); setStatus("Recent captures cleared. Your clipboard is unchanged.")
     }
     @objc private func copyResult() {
         if let resultText { lastText = String(resultText.string.prefix(200_000)) }
