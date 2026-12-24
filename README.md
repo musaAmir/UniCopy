@@ -26,7 +26,7 @@
 - **Copy what you can see.** Press <kbd>⌃</kbd> <kbd>⌥</kbd> <kbd>C</kbd>, drag over text in an image, video, slide or error message, and release. Escape cancels.
 - **On-device recognition.** Apple Vision reads the text on your Mac. Nothing is uploaded and no screenshot is saved.
 - **Reads it the way you need it.** Join lines into a paragraph, use language correction for prose, or detect other languages automatically. Hold <kbd>⇧</kbd> as you release to flip line joining for one capture.
-- **QR codes and barcodes too.** Select a code and its link or value is copied, above any text around it.
+- **QR codes and barcodes too.** Select a code and its link or value is copied, above any text around it. A web link can then be opened from the menu, which shows the site’s name first.
 - **Your shortcut.** Record any combination, or use the menu bar icon.
 - **Never overwrites newer copies.** If you copy something else while recognition runs, your clipboard is kept and the editable result opens instead. The capture is still waiting under **Recent Captures**.
 - **Never lose the last few.** Your five most recent results stay in the menu until you quit, ready to copy again.
