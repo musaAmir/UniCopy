@@ -7,6 +7,12 @@ public enum CaptureGeometry {
         let rect = CGRect(x: min(start.x,end.x), y: min(start.y,end.y), width: abs(end.x-start.x), height: abs(end.y-start.y)).intersection(bounds)
         return !rect.isNull && rect.width >= 5 && rect.height >= 5 ? rect : nil
     }
+    /// The display under the pointer. At the very top of a screen the pointer sits exactly on
+    /// `maxY`, which `CGRect.contains` leaves out, so that edge counts as inside here.
+    public static func displayIndex(at point: CGPoint, frames: [CGRect]) -> Int? {
+        frames.firstIndex { point.x >= $0.minX && point.x < $0.maxX && point.y > $0.minY && point.y <= $0.maxY }
+            ?? frames.firstIndex { $0.contains(point) }
+    }
     public static func sourceRect(selection: CGRect, screenHeight: CGFloat) -> CGRect {
         CGRect(x: selection.minX, y: screenHeight - selection.maxY, width: selection.width, height: selection.height)
     }
@@ -31,13 +37,8 @@ public enum OCRService {
         request.automaticallyDetectsLanguage = automaticLanguage
         if !automaticLanguage {
             let supported = try request.supportedRecognitionLanguages()
-            var languages: [String] = []
-            for preferred in Locale.preferredLanguages + ["en-US"] {
-                if let match = supported.first(where: { $0 == preferred }) ?? supported.first(where: { $0.split(separator:"-").first == preferred.split(separator:"-").first }), !languages.contains(match) {
-                    languages.append(match)
-                }
-            }
-            if !languages.isEmpty { request.recognitionLanguages = Array(languages.prefix(2)) }
+            let languages = Self.languages(preferred: Locale.preferredLanguages, supported: supported)
+            if !languages.isEmpty { request.recognitionLanguages = languages }
         }
         request.usesLanguageCorrection = correctLanguage
         try VNImageRequestHandler(cgImage: image).perform([request])
@@ -45,6 +46,23 @@ public enum OCRService {
         // which can interleave neighbouring columns and lines with slightly different baselines.
         let text = (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: "\n")
         return String(text.prefix(200_000)).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+    /// The Mac's first two supported languages, and always English. "zh-Hant-TW" must find
+    /// "zh-Hant" rather than the first Chinese entry, so longer shared prefixes win.
+    static func languages(preferred: [String], supported: [String]) -> [String] {
+        func match(_ language: String) -> String? {
+            var parts = language.split(separator: "-")
+            while !parts.isEmpty {
+                let prefix = parts.joined(separator: "-")
+                if let found = supported.first(where: { $0 == prefix || $0.hasPrefix(prefix + "-") }) { return found }
+                parts.removeLast()
+            }
+            return nil
+        }
+        var result: [String] = []
+        for language in preferred.compactMap(match) where !result.contains(language) && result.count < 2 { result.append(language) }
+        if let english = match("en-US"), !result.contains(where: { $0.hasPrefix("en") }) { result.append(english) }
+        return result
     }
     public static func detectCodes(_ image: CGImage) throws -> [String] {
         let request = VNDetectBarcodesRequest()

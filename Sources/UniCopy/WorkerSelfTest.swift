@@ -27,7 +27,7 @@ func runWorkerSelfTest() -> Int32 {
         let duration = Date().timeIntervalSince(started)
         worker.cancel()
         guard let result = received, result.error == nil, result.text.contains("Invoice 1042"), result.text.contains("123.45"), duration < limit else {
-            print("FAIL: packaged OCR worker, phase \(phase), returned \(received?.error ?? received?.text ?? "no response")")
+            print("FAIL: packaged OCR worker, phase \(phase), returned \(received?.error ?? received?.text ?? "no response") \(worker.failureDetail ?? "")")
             return 1
         }
         print(String(format:"PASS: packaged helper phase %d recognised the fixture in %.2f seconds.",phase,duration))

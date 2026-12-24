@@ -23,6 +23,28 @@ final class CaptureTests: XCTestCase {
         let size = CaptureGeometry.pixelSize(points:CGSize(width:8000,height:4000),scale:2)
         XCTAssertEqual(size,CGSize(width:4096,height:2048))
     }
+    func testPointerOnAnOuterEdgeStillBelongsToADisplay() {
+        // Side by side, with a third display stacked above the first.
+        let frames = [CGRect(x:0,y:0,width:1000,height:800),CGRect(x:1000,y:0,width:500,height:500),CGRect(x:0,y:800,width:1000,height:600)]
+        XCTAssertEqual(CaptureGeometry.displayIndex(at:CGPoint(x:500,y:400),frames:frames),0)
+        XCTAssertEqual(CaptureGeometry.displayIndex(at:CGPoint(x:1200,y:500),frames:frames),1,"The top edge is part of the display")
+        XCTAssertEqual(CaptureGeometry.displayIndex(at:CGPoint(x:500,y:800),frames:frames),0,"A shared edge is the top of the lower display")
+        XCTAssertEqual(CaptureGeometry.displayIndex(at:CGPoint(x:500,y:801),frames:frames),2)
+        XCTAssertEqual(CaptureGeometry.displayIndex(at:CGPoint(x:500,y:0),frames:frames),0)
+        XCTAssertNil(CaptureGeometry.displayIndex(at:CGPoint(x:1200,y:700),frames:frames))
+    }
+    func testEnglishIsKeptBesideSeveralPreferredLanguages() {
+        let supported = ["en-US","fr-FR","de-DE","zh-Hans","zh-Hant","sv-SE"]
+        XCTAssertEqual(OCRService.languages(preferred:["sv-SE","de-SE","fr-FR"],supported:supported),["sv-SE","de-DE","en-US"])
+        XCTAssertEqual(OCRService.languages(preferred:["en-SE","sv-SE"],supported:supported),["en-US","sv-SE"])
+        XCTAssertEqual(OCRService.languages(preferred:["fi-FI"],supported:supported),["en-US"])
+        XCTAssertEqual(OCRService.languages(preferred:[],supported:[]),[])
+    }
+    func testChineseKeepsItsScript() {
+        let supported = ["en-US","zh-Hans","zh-Hant"]
+        XCTAssertEqual(OCRService.languages(preferred:["zh-Hant-TW"],supported:supported),["zh-Hant","en-US"])
+        XCTAssertEqual(OCRService.languages(preferred:["zh-Hans-CN"],supported:supported),["zh-Hans","en-US"])
+    }
     func fixture(text: Bool) -> CGImage {
         let bitmap = NSBitmapImageRep(bitmapDataPlanes:nil,pixelsWide:1000,pixelsHigh:300,bitsPerSample:8,samplesPerPixel:4,hasAlpha:true,isPlanar:false,colorSpaceName:.deviceRGB,bytesPerRow:0,bitsPerPixel:0)!
         NSGraphicsContext.saveGraphicsState(); NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep:bitmap)

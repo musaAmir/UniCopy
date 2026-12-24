@@ -12,6 +12,8 @@ struct CaptureSelection {
 final class SelectionPanel: NSPanel {
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
+    // Without this the overlay covers the screen but ignores the mouse and Esc behind an open alert.
+    override var worksWhenModal: Bool { true }
 }
 
 final class SelectionController {
@@ -20,7 +22,10 @@ final class SelectionController {
     var hint = "Drag over text · Release to capture · Esc to cancel"
     func start() {
         dismiss()
-        for screen in NSScreen.screens {
+        let screens = NSScreen.screens
+        // One overlay has to take the keyboard, or Esc can't cancel.
+        let active = CaptureGeometry.displayIndex(at: NSEvent.mouseLocation, frames: screens.map(\.frame)) ?? 0
+        for (index, screen) in screens.enumerated() {
             let panel = SelectionPanel(contentRect: screen.frame, styleMask: [.borderless,.nonactivatingPanel], backing: .buffered, defer: false)
             panel.isReleasedWhenClosed = false
             panel.isOpaque = false; panel.backgroundColor = .clear; panel.hasShadow = false
@@ -36,7 +41,7 @@ final class SelectionController {
                 self.dismiss(); self.completion?(result)
             }
             panel.contentView = view; panels.append(panel); panel.orderFrontRegardless()
-            if screen.frame.contains(NSEvent.mouseLocation) { panel.makeKey(); panel.makeFirstResponder(view) }
+            if index == active { panel.makeKey(); panel.makeFirstResponder(view) }
         }
     }
     func dismiss() {
@@ -51,6 +56,8 @@ final class SelectionView: NSView {
     private var start: CGPoint?
     private var selection: CGRect?
     override var acceptsFirstResponder: Bool { true }
+    // A drag on another display starts the selection instead of only focusing that overlay.
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override func resetCursorRects() { addCursorRect(bounds, cursor: .crosshair) }
     override func mouseDown(with event: NSEvent) { start = convert(event.locationInWindow,from: nil); selection = nil; needsDisplay = true }
     override func mouseDragged(with event: NSEvent) {
