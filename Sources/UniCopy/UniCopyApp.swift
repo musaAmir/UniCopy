@@ -35,6 +35,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     private var resultText: NSTextView?
     private var toast: NSPanel?
     private var toastTimer: Timer?
+    private var alert: NSAlert?
     private var lastText = ""
     private var pasteboardCount = 0
 
@@ -80,7 +81,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         setStatus("Ready")
         if !CGPreflightScreenCaptureAccess() { showSettings() }
     }
-    func applicationWillTerminate(_ notification: Notification) { cancel(); hotkey = nil; lastText = ""; history.clear(); toastTimer?.invalidate(); toast?.close() }
+    func applicationWillTerminate(_ notification: Notification) { cancel(); hotkey = nil; lastText = ""; history.clear(); closeToast() }
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool { showSettings(); return false }
     func applicationDidBecomeActive(_ notification: Notification) { syncControls() }
     func applicationDidResignActive(_ notification: Notification) { settingsWindow?.cancelRecording() }
@@ -180,9 +181,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
 
     @objc private func capture() {
         guard session == nil else { return }
+        if alert != nil {
+            // Trying again right after "No text found": close that message, then capture.
+            NSApp.stopModal(withCode: .abort)
+            // The modal loop only notices when the next event arrives.
+            if let wake = NSEvent.otherEvent(with: .applicationDefined, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, subtype: 0, data1: 0, data2: 0) { NSApp.postEvent(wake, atStart: true) }
+            RunLoop.main.perform(inModes: [.default]) { [weak self] in self?.capture() }
+            return
+        }
+        guard NSApp.modalWindow == nil else { NSSound.beep(); return }
         guard CGPreflightScreenCaptureAccess() else { showSettings(); setStatus("Allow Screen Recording to capture text."); return }
         pasteboardCount = NSPasteboard.general.changeCount
         session = UUID(); setBusy(true); setStatus("Drag over text. Press Esc to cancel.")
+        closeToast() // Otherwise "Copied 12 characters" can end up in the next capture.
         settingsWindow?.window?.orderOut(nil); resultWindow?.orderOut(nil); updateDockPresence()
         selection.hint = "Drag over text · Hold ⇧ on release to \(settings.joinLines ? "keep" : "join") lines · Esc to cancel"
         selection.start()
@@ -217,7 +228,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     }
     private func showMessage(_ title: String,detail: String) {
         NSApp.activate(ignoringOtherApps:true)
-        let alert = NSAlert(); alert.messageText = title; alert.informativeText = detail; alert.runModal()
+        let alert = NSAlert(); alert.messageText = title; alert.informativeText = detail
+        self.alert = alert; alert.runModal(); self.alert = nil
     }
     @objc private func sample() {
         guard session == nil else { return }
@@ -232,8 +244,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         let token = UUID(); session = token; setBusy(true); setStatus("Recognising sample text…")
         recognize(cgImage,token:token,copy:false)
     }
+    private func closeToast() { toastTimer?.invalidate(); toastTimer = nil; toast?.close(); toast = nil }
     private func showCopiedToast() {
-        toastTimer?.invalidate(); toast?.close()
+        closeToast()
         let panel = NSPanel(contentRect:CGRect(x:0,y:0,width:280,height:64),styleMask:[.borderless,.nonactivatingPanel],backing:.buffered,defer:false)
         panel.isReleasedWhenClosed = false; panel.isOpaque = false; panel.backgroundColor = .clear
         panel.level = .floating; panel.ignoresMouseEvents = true
@@ -242,11 +255,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         let label = NSTextField(labelWithString:"✓  Copied \(lastText.count) characters")
         label.font = .systemFont(ofSize:14,weight:.medium); label.alignment = .center; label.frame = CGRect(x:10,y:23,width:260,height:20)
         background.addSubview(label); panel.contentView = background
-        if let screen = NSScreen.screens.first(where:{$0.frame.contains(NSEvent.mouseLocation)}) {
+        let screens = NSScreen.screens
+        if let screen = CaptureGeometry.displayIndex(at:NSEvent.mouseLocation,frames:screens.map(\.frame)).map({ screens[$0] }) {
             panel.setFrameOrigin(CGPoint(x:screen.visibleFrame.midX-140,y:screen.visibleFrame.minY+45))
         } else { panel.center() }
         toast = panel; panel.orderFrontRegardless()
-        toastTimer = Timer.scheduledTimer(withTimeInterval:2,repeats:false) { [weak self] _ in self?.toast?.close(); self?.toast = nil; self?.toastTimer = nil }
+        // The toast never takes focus, so VoiceOver has to be told about it.
+        NSAccessibility.post(element:panel,notification:.announcementRequested,userInfo:[.announcement:"Copied \(lastText.count) characters",.priority:NSAccessibilityPriorityLevel.high.rawValue])
+        toastTimer = Timer.scheduledTimer(withTimeInterval:2,repeats:false) { [weak self] _ in self?.closeToast() }
     }
     @objc private func showLastResult() { showResult(title:"Last Result") }
     @objc private func copyRecent(_ sender: NSMenuItem) {

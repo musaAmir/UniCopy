@@ -36,6 +36,8 @@ final class OCRWorker {
     private var process: Process?
     private var cancelled: String?
     private var timeout: Timer?
+    /// How the helper ended when its answer couldn't be read. Printed by `--test-worker`.
+    private(set) var failureDetail: String?
 
     func cancel(reason: String = "Capture cancelled.") {
         lock.lock(); cancelled = reason; let process = process; lock.unlock()
@@ -74,6 +76,8 @@ final class OCRWorker {
                     if let reason { return OCRResult(error:reason) }
                     guard task.terminationStatus == 0, response.count < 4_000_000,
                           let decoded = try? JSONDecoder().decode(OCRResult.self,from:response) else {
+                        let how = task.terminationReason == .uncaughtSignal ? "signal" : "exit"
+                        self.failureDetail = "\(how) \(task.terminationStatus), \(response.count) bytes: \(String(decoding: response.prefix(400), as: UTF8.self))"
                         return OCRResult(error:"Recognition couldn’t finish. Try a smaller area.")
                     }
                     return decoded

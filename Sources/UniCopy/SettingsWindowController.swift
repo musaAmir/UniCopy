@@ -23,6 +23,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSTa
     private let shortcutMessage = NSTextField(wrappingLabelWithString: "")
     private let generalMessage = NSTextField(wrappingLabelWithString: "")
     private let captureButton = NSButton(title: "Select Area…", target: nil, action: nil)
+    private let login = NSSwitch()
     private var recorder: ShortcutRecorder!
     // Width of a row inside a card; cards add 14pt padding on each side.
     private let width: CGFloat = 512
@@ -103,6 +104,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSTa
     func updateState(screenAccess: Bool, busy: Bool, shortcutWarning: String?) {
         permission.stringValue = screenAccess ? "Screen Recording is allowed. Capture is ready." : "Allow Screen Recording so UniCopy can read the area you select."
         captureButton.isEnabled = !busy
+        updateLogin()
         if let shortcutWarning { showMessage(shortcutWarning, in: shortcutMessage) }
         recorder.shortcut = settings.shortcut
     }
@@ -150,12 +152,11 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSTa
             row(label("Screen access"), NSButton(title: "Allow…", target: self, action: #selector(requestAccess)), NSButton(title: "Open System Settings", target: self, action: #selector(openPrivacy)))
         ], footer: [permission, detail("UniCopy captures only the area you select, when you ask. Nothing is saved to disk or uploaded.")]))
 
-        let login = NSSwitch(); login.target = self; login.action = #selector(changeLogin(_:))
+        login.target = self; login.action = #selector(changeLogin(_:))
         login.setAccessibilityLabel("Launch UniCopy at login")
-        login.state = SMAppService.mainApp.status == .enabled ? .on : .off
         styleDetail(generalMessage)
         stack.addArrangedSubview(group("Startup", [row(label("Launch UniCopy at login"), login)], footer: [generalMessage]))
-        showMessage("", in: generalMessage)
+        updateLogin()
 
         let automatic = NSSwitch(); automatic.target = self; automatic.action = #selector(changeAutomaticUpdates(_:))
         automatic.state = updater.automaticallyChecksForUpdates ? .on : .off
@@ -215,9 +216,14 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSTa
         do {
             if sender.state == .on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
             if SMAppService.mainApp.status == .requiresApproval { SMAppService.openSystemSettingsLoginItems() }
-            showMessage("", in: generalMessage)
-        } catch { showMessage(error.localizedDescription, in: generalMessage) }
-        sender.state = SMAppService.mainApp.status == .enabled ? .on : .off
+            updateLogin()
+        } catch { updateLogin(); showMessage(error.localizedDescription, in: generalMessage) }
+    }
+    // Login Items can also be changed in System Settings, so read the status each time.
+    private func updateLogin() {
+        let status = SMAppService.mainApp.status
+        login.state = status == .enabled || status == .requiresApproval ? .on : .off
+        showMessage(status == .requiresApproval ? "Allow UniCopy in System Settings → General → Login Items to finish turning this on." : "", in: generalMessage)
     }
     @objc private func clearShortcut() {
         cancelRecording()
