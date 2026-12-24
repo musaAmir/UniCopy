@@ -2,6 +2,11 @@ import Foundation
 import ImageIO
 import UniCopyCore
 
+// Vision and Core ML sometimes print notes to standard output, which made the answer
+// unreadable. Keep the real output for the answer and send everything else to stderr.
+let answer = FileHandle(fileDescriptor: dup(STDOUT_FILENO), closeOnDealloc: true)
+dup2(STDERR_FILENO, STDOUT_FILENO)
+
 // One image per process. Exit to release the recognition engine's allocations.
 let result: OCRResult = autoreleasepool {
     let data = FileHandle.standardInput.readDataToEndOfFile()
@@ -18,4 +23,4 @@ let result: OCRResult = autoreleasepool {
         codes: (try? OCRService.detectCodes(image)) ?? []) }
     catch { return OCRResult(error: error.localizedDescription) }
 }
-FileHandle.standardOutput.write(try JSONEncoder().encode(result))
+answer.write(try JSONEncoder().encode(result))
